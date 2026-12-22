@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.venv/
+*.retry
+.vault_pass
+__pycache__/
+

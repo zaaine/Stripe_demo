@@ -1,0 +1,45 @@
+
+[
+    {
+        "id": "linux",
+        "name": "Linux Essentials",
+        "description": "Administration système Linux",
+        "price": 999,
+        "icon": "🐧"
+    },
+    {
+        "id": "ssh",
+        "name": "SSH & Sécurité",
+        "description": "Administration distante sécurisée",
+        "price": 1499,
+        "icon": "🔐"
+    },
+    {
+        "id": "ansible",
+        "name": "Ansible Automation",
+        "description": "Automatisation des infrastructures",
+        "price": 1999,
+        "icon": "⚙️"
+    },
+    {
+        "id": "docker",
+        "name": "Docker Masterclass",
+        "description": "Conteneurisation des applications",
+        "price": 2499,
+        "icon": "🐳"
+    },
+    {
+        "id": "cicd",
+        "name": "CI/CD Pipeline",
+        "description": "Intégration et déploiement continus",
+        "price": 2999,
+        "icon": "🚀"
+    },
+    {
+        "id": "devops",
+        "name": "DevOps Full Pack",
+        "description": "Formation DevOps complète",
+        "price": 7999,
+        "icon": "💻"
+    }
+]
