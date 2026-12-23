@@ -1,0 +1,13 @@
+---
+app_name: stripe-payment
+app_user: stripe
+app_group: stripe
+app_dir: /opt/stripe-payment
+app_port: 3000
+
+git_repo: "https://github.com/zaaine/Stripe_demo.git"
+git_branch: main
+
+nginx_port: 8081
+
+stripe_secret_key: "{{ vault_stripe_secret_key }}"

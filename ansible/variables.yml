@@ -1,0 +1,10 @@
+---
+project_name: Stripe Payment DevOps
+target_group: webservers
+
+packages:
+  - nodejs
+  - npm
+  - git
+  - nginx
+

@@ -1,0 +1,183 @@
+---
+- name: Deployer {{ project_name }}
+  hosts: {{ target_group }}
+  become: true
+  gather_facts: true
+
+  tasks:
+
+    # 1. Installation des dependances
+
+    - name: Installer les paquets necessaires
+      ansible.builtin.apt:
+        name:
+{% for package in packages %}
+          - {{ package }}
+{% endfor %}
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+{% raw %}
+    # 2. Creation du compte applicatif
+
+    - name: Creer le groupe applicatif
+      ansible.builtin.group:
+        name: "{{ app_group }}"
+        system: true
+        state: present
+
+    - name: Creer le compte applicatif
+      ansible.builtin.user:
+        name: "{{ app_user }}"
+        group: "{{ app_group }}"
+        system: true
+        shell: /usr/sbin/nologin
+        create_home: false
+        state: present
+
+    # 3. Creation du repertoire applicatif
+
+    - name: Creer le repertoire applicatif
+      ansible.builtin.file:
+        path: "{{ app_dir }}"
+        state: directory
+        owner: root
+        group: "{{ app_group }}"
+        mode: "0755"
+
+    # 4. Recuperation du repository GitHub
+
+    - name: Recuperer le code source
+      ansible.builtin.git:
+        repo: "{{ git_repo }}"
+        dest: "{{ app_dir }}"
+        version: "{{ git_branch }}"
+        update: true
+      register: git_result
+      notify: Restart Stripe
+
+    # 5. Installation des dependances Node.js
+
+    - name: Verifier les dependances npm
+      ansible.builtin.stat:
+        path: "{{ app_dir }}/backend/node_modules"
+      register: npm_modules
+
+    - name: Installer les dependances npm
+      ansible.builtin.command:
+        cmd: npm ci --omit=dev
+        chdir: "{{ app_dir }}/backend"
+      when: git_result.changed or not npm_modules.stat.exists
+      notify: Restart Stripe
+
+    # 6. Injection du secret Stripe
+
+    - name: Generer le fichier environnement
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../templates/env.j2"
+        dest: "{{ app_dir }}/backend/.env"
+        owner: "{{ app_user }}"
+        group: "{{ app_group }}"
+        mode: "0600"
+      no_log: true
+      diff: false
+      notify: Restart Stripe
+
+    # 7. Configuration de systemd
+
+    - name: Installer le service Stripe
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../templates/stripe.service.j2"
+        dest: "/etc/systemd/system/{{ app_name }}.service"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart Stripe
+
+    - name: Activer le service Stripe
+      ansible.builtin.systemd_service:
+        name: "{{ app_name }}"
+        daemon_reload: true
+        enabled: true
+        state: started
+
+    # 8. Configuration du reverse proxy
+
+    - name: Creer la configuration Nginx
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../templates/nginx.conf.j2"
+        dest: "/etc/nginx/sites-available/{{ app_name }}"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload Nginx
+
+    - name: Activer le site Stripe
+      ansible.builtin.file:
+        src: "/etc/nginx/sites-available/{{ app_name }}"
+        dest: "/etc/nginx/sites-enabled/{{ app_name }}"
+        state: link
+      notify: Reload Nginx
+
+    - name: Verifier la configuration Nginx
+      ansible.builtin.command:
+        cmd: nginx -t
+      changed_when: false
+
+    - name: Activer Nginx
+      ansible.builtin.systemd_service:
+        name: nginx
+        enabled: true
+        state: started
+
+    # 9. Execution des handlers
+
+    - name: Appliquer les changements
+      ansible.builtin.meta: flush_handlers
+
+    # 10. Verification du backend
+
+    - name: Verifier le backend Node.js
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ app_port }}/api/health"
+        method: GET
+        status_code: 200
+        return_content: true
+      register: backend_health
+      until: backend_health.status == 200
+      retries: 10
+      delay: 3
+
+    # 11. Verification du reverse proxy
+
+    - name: Verifier le reverse proxy
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ nginx_port }}/api/health"
+        method: GET
+        status_code: 200
+        return_content: true
+      register: nginx_health
+
+    - name: Afficher le resultat du deploiement
+      ansible.builtin.debug:
+        msg:
+          - "Application Stripe operationnelle"
+          - "Serveur : {{ inventory_hostname }}"
+          - "URL : http://{{ ansible_host }}:{{ nginx_port }}"
+          - "Backend : {{ backend_health.json.status }}"
+          - "Reverse proxy : {{ nginx_health.json.status }}"
+
+  handlers:
+
+    - name: Restart Stripe
+      ansible.builtin.systemd_service:
+        name: "{{ app_name }}"
+        daemon_reload: true
+        state: restarted
+
+    - name: Reload Nginx
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
+{% endraw %}
